@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SAI-DET-012 — Monday.com Sidekick open/close/reopen (Simulated)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f4f4f4;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ── Sidebar spec panel ── */
+  .sidebar {
+    width: 300px; min-width: 300px;
+    background: #1a1a2e; color: #e0e0e0;
+    display: flex; flex-direction: column;
+    padding: 16px; gap: 12px;
+    overflow-y: auto; font-size: 12px;
+  }
+  .sidebar h2 { font-size: 13px; color: #f6af2d; border-bottom: 1px solid #333; padding-bottom: 8px; letter-spacing: 0.5px; }
+  .spec-block { background: #12122a; border-radius: 6px; padding: 10px; }
+  .spec-block h3 { font-size: 11px; color: #aaa; text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.8px; }
+  .spec-block p, .spec-block li { color: #ccc; line-height: 1.5; }
+  .spec-block ul { padding-left: 14px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; margin-bottom: 4px; }
+  .badge-tc   { background: #2d4a3e; color: #4caf82; }
+  .badge-tier { background: #1a3a5c; color: #64b5f6; }
+  .badge-type { background: #3a2d1a; color: #ffb74d; }
+  .selector-row { background: #0d0d1a; border-radius: 4px; padding: 6px 8px; margin-top: 4px; font-family: monospace; font-size: 11px; color: #a5d6a7; word-break: break-all; }
+  .event-log { flex: 1; background: #0d0d1a; border-radius: 6px; padding: 8px; overflow-y: auto; font-family: monospace; font-size: 11px; color: #888; min-height: 80px; }
+  .event-log .ev-tier2 { color: #64b5f6; }
+  .event-log .ev-ok    { color: #4caf82; }
+  .event-log .ev-warn  { color: #ffb74d; }
+  .event-log .ts       { color: #555; margin-right: 4px; }
+  .checklist { list-style: none; padding: 0; }
+  .checklist li { padding: 4px 0; color: #aaa; cursor: pointer; }
+  .checklist li::before { content: '○ '; color: #555; }
+  .checklist li.done::before { content: '✓ '; color: #4caf82; }
+  .checklist li.done { color: #4caf82; }
+
+  /* ── Main area ── */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Fake browser bar */
+  .fake-bar { background: #2a2a2a; display: flex; align-items: center; gap: 10px; padding: 6px 12px; flex-shrink: 0; }
+  .dots { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px #555, 16px 0 0 0 #555, 32px 0 0 0 #555; background: #ff5f56; flex-shrink: 0; }
+  .url-bar { flex: 1; background: #3a3a3a; border-radius: 4px; padding: 3px 10px; font-size: 11px; color: #bbb; font-family: monospace; }
+  .iso-badge { font-size: 10px; background: #1a3a1a; color: #4caf82; padding: 2px 8px; border-radius: 10px; flex-shrink: 0; }
+
+  /* Monday top nav */
+  .mn-topnav {
+    background: #fff; border-bottom: 1px solid #e0e0e0;
+    display: flex; align-items: center; padding: 0 16px;
+    height: 48px; gap: 12px; flex-shrink: 0;
+  }
+  .mn-logo { font-size: 22px; font-weight: 900; color: #f6af2d; letter-spacing: -1px; }
+  .mn-logo span { color: #e44258; }
+  .mn-topnav .spacer { flex: 1; }
+  .mn-topnav .search-box { background: #f5f6f8; border: 1px solid #e0e0e0; border-radius: 20px; padding: 5px 14px; color: #999; font-size: 12px; width: 200px; }
+
+  /* Monday content area */
+  .mn-content { flex: 1; display: flex; overflow: hidden; position: relative; }
+
+  /* Monday left sidebar */
+  .mn-sidebar {
+    width: 220px; min-width: 220px;
+    background: #fff; border-right: 1px solid #e0e0e0;
+    padding: 8px 0; font-size: 13px; color: #333;
+    display: flex; flex-direction: column;
+  }
+  .mn-sidebar .ws-header { padding: 8px 12px; font-size: 13px; font-weight: 600; color: #333; border-bottom: 1px solid #f0f0f0; margin-bottom: 4px; }
+  .mn-nav-item { display: flex; align-items: center; gap: 8px; padding: 6px 12px; color: #555; font-size: 13px; cursor: default; border-radius: 4px; margin: 1px 4px; }
+  .mn-nav-item.active { background: #dce9ff; color: #0073ea; font-weight: 500; }
+  .mn-nav-item .dot { width: 8px; height: 8px; border-radius: 50%; background: #f6af2d; flex-shrink: 0; }
+  .mn-section { padding: 10px 12px 4px; font-size: 11px; color: #aaa; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* Monday board area */
+  .mn-board { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: #fff; }
+  .mn-board-header { padding: 10px 16px; border-bottom: 1px solid #e0e0e0; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .mn-board-header h2 { font-size: 18px; font-weight: 700; color: #323338; }
+  .mn-board-header .tag { font-size: 11px; background: #e2e6ff; color: #0073ea; padding: 2px 8px; border-radius: 10px; }
+  .mn-board-toolbar { padding: 8px 16px; border-bottom: 1px solid #e0e0e0; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .mn-board-toolbar button { background: none; border: 1px solid #e0e0e0; border-radius: 4px; padding: 4px 10px; font-size: 12px; color: #676879; cursor: default; }
+  .mn-board-toolbar .new-task { background: #0073ea; color: #fff; border-color: #0073ea; font-weight: 600; }
+  .mn-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .mn-table th { background: #f5f6f8; border-bottom: 1px solid #e0e0e0; padding: 8px 12px; text-align: left; color: #676879; font-weight: 500; font-size: 12px; }
+  .mn-table td { padding: 10px 12px; border-bottom: 1px solid #f0f0f0; color: #323338; }
+  .mn-group-header { background: #f5f6f8; color: #0073ea; font-weight: 600; padding: 6px 12px; font-size: 13px; }
+
+  /* ══════════════════════════════════════════════════
+     FLOATING INPUT BAR (page-load state)
+     Primary detection target — present in DOM on load
+  ════════════════════════════════════════════════ */
+  .sidekick-input-bar-module_inputBarContainer__snTun {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 480px;
+    max-width: 580px;
+    width: calc(100% - 380px);
+    transition: opacity 0.2s;
+  }
+  .sidekick-input-bar-module_inputBarContainer__snTun.bar--hidden {
+    opacity: 0; pointer-events: none;
+  }
+
+  .sidekick-input-bar-module_dragHandle__6EtVe {
+    color: #c5c7d4; cursor: grab;
+    display: flex; align-items: center; justify-content: center;
+    height: 14px;
+  }
+
+  .sidekick-input-bar-module_inputBar__1PIeD {
+    display: flex; align-items: center; gap: 8px;
+    background: #fff; border: 1px solid #e0e0e0;
+    border-radius: 24px; padding: 8px 12px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.12); width: 100%;
+    transition: border-color 0.15s, border-radius 0.15s;
+  }
+  .sidekick-input-bar-module_inputBar__1PIeD:focus-within {
+    border-color: #0073ea; border-radius: 16px;
+  }
+
+  .sidekick-input-bar-module_aiIconWrapper__xr1mC { flex-shrink: 0; display: flex; align-items: center; cursor: pointer; }
+  .sidekick-input-bar-module_inputTextWrapper__J0MVy { flex: 1; min-width: 0; }
+
+  /* PRIMARY detection target */
+  .sidekick-input-bar-module_input__Fpf4E {
+    outline: none; font-size: 14px; color: #323338;
+    min-height: 20px; line-height: 1.4;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .sidekick-input-bar-module_inputEmpty__GVDNX:empty::before {
+    content: attr(data-placeholder); color: #c5c7d4; pointer-events: none;
+  }
+
+  /* Agent avatars */
+  .input-bar-agents-module_agents__c5WrK { display: flex; align-items: center; flex-shrink: 0; }
+  .input-bar-agents-module_agentButton__7g6sF {
+    background: none; border: 2px solid #fff; border-radius: 50%;
+    cursor: pointer; padding: 0; width: 32px; height: 32px;
+    overflow: hidden; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 0 1px #e0e0e0; position: relative;
+  }
+  .input-bar-agents-module_agentAvatarImg__wwn6M { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+  .channel-avatar-module_channelAvatar__wPwjr { border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; }
+  .channel-avatar-module_color10__14FLf { background: #0073ea; }
+  .input-bar-agents-module_agentTooltip__BmJeD {
+    display: none; position: absolute; bottom: calc(100% + 6px); left: 50%;
+    transform: translateX(-50%); background: rgba(50,51,56,0.9); color: #fff;
+    font-size: 11px; padding: 3px 8px; border-radius: 4px; white-space: nowrap; pointer-events: none;
+  }
+  .input-bar-agents-module_agentButton__7g6sF:hover .input-bar-agents-module_agentTooltip__BmJeD { display: block; }
+  .input-bar-agents-module_agentsHidden__5VzaE { opacity: 0; pointer-events: none; width: 0; overflow: hidden; }
+
+  /* Typing-state elements */
+  .input-bar-plus-menu-module_plusButton__JUYNL {
+    width: 28px; height: 28px; border-radius: 50%; border: none;
+    background: none; color: #676879; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .input-bar-plus-menu-module_plusButton__JUYNL:hover { background: #f5f6f8; }
+  .sidekick-input-bar-module_actions__LizGB { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .sidekick-input-bar-module_sidebarButton__GKbHh {
+    width: 28px; height: 28px; border-radius: 4px; border: none;
+    background: none; color: #676879; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sidekick-input-bar-module_sidebarButton__GKbHh:hover { background: #f5f6f8; }
+  .sidekick-input-bar-module_sendButton__Kf0ig {
+    width: 28px; height: 28px; border-radius: 50%; border: none;
+    background: #0073ea; color: #fff; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sidekick-input-bar-module_sendButton__Kf0ig:hover { background: #0060c2; }
+
+  /* ══════════════════════════════════════════════════
+     SIDEKICK SIDE PANEL (opens after Enter / switch-to-panel)
+     Extra selectors active when panel is open:
+       id="sidekick-pane"                       ← container
+       aria-label="Message Sidekick"            ← panel input
+       role="textbox" contenteditable="true"    ← panel input role
+  ════════════════════════════════════════════════ */
+  #sidekick-pane {
+    width: 320px; min-width: 320px;
+    border-left: 1px solid #e0e0e0; background: #fff;
+    display: flex; flex-direction: column; flex-shrink: 0;
+    transform: translateX(320px);
+    transition: transform 0.25s cubic-bezier(0,0,0.2,1);
+  }
+  #sidekick-pane.pane--open { transform: translateX(0); }
+
+  /* Panel header */
+  .sp-header {
+    display: flex; align-items: center; padding: 10px 12px;
+    border-bottom: 1px solid #e8e8e8; background: #fff;
+    flex-shrink: 0; gap: 6px;
+  }
+  .sp-logo { display: flex; align-items: center; gap: 6px; flex: 1; cursor: default; }
+  .sp-title { font-size: 14px; font-weight: 600; color: #323338; }
+  .sp-chevron { color: #676879; font-size: 11px; }
+  .sp-header-actions { display: flex; gap: 2px; }
+  .sp-header-actions button {
+    background: none; border: none; cursor: pointer; color: #676879;
+    padding: 4px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sp-header-actions button:hover { background: #f5f6f8; }
+
+  /* Panel messages */
+  .sp-chat { flex: 1; overflow-y: auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+  .sp-msg-user {
+    align-self: flex-end; background: #f0f4ff; color: #323338;
+    border-radius: 12px 12px 2px 12px;
+    padding: 8px 12px; font-size: 13px; max-width: 80%;
+  }
+  .sp-msg-ai { align-self: flex-start; color: #323338; font-size: 13px; max-width: 95%; line-height: 1.5; }
+  .sp-suggestion {
+    background: #f5f6f8; border: 1px solid #e0e0e0;
+    border-radius: 8px; padding: 7px 12px; font-size: 12px; color: #0073ea;
+    display: flex; align-items: center; gap: 6px; cursor: default; margin-top: 6px;
+  }
+
+  /* Panel input */
+  .sp-input-area { flex-shrink: 0; padding: 8px 12px 10px; border-top: 1px solid #e8e8e8; }
+  .sp-input-box { border: 1px solid #c3c6d4; border-radius: 8px; background: #fff; overflow: hidden; }
+  .sp-context-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: #dce9ff; border-radius: 12px;
+    padding: 2px 8px; margin: 6px 8px 0;
+    font-size: 11px; color: #0073ea;
+  }
+  .sp-context-chip button { background: none; border: none; cursor: pointer; color: #0073ea; font-size: 11px; padding: 0 0 0 2px; line-height: 1; }
+  .sp-editor-wrap { padding: 6px 10px 4px; position: relative; min-height: 32px; }
+  #sp-editor {
+    outline: none; font-size: 13px; color: #323338;
+    min-height: 24px; line-height: 1.5;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  #sp-ph { font-size: 13px; color: #aaa; pointer-events: none; position: absolute; top: 6px; left: 10px; }
+  .sp-input-footer { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 6px; }
+  .sp-input-footer .sp-left { display: flex; gap: 4px; align-items: center; }
+  .sp-input-footer button {
+    background: none; border: none; cursor: pointer; color: #676879;
+    padding: 4px; border-radius: 4px; font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px;
+  }
+  .sp-input-footer button:hover { background: #f5f6f8; }
+  .sp-send-btn { background: #0073ea !important; color: #fff !important; border-radius: 50% !important; }
+  .sp-send-btn:hover { background: #0060c2 !important; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ SPEC SIDEBAR ══════════ -->
+<div class="sidebar">
+  <h2>SAI-DET-012 — Sidekick Reopen</h2>
+
+  <div class="spec-block">
+    <h3>Test Case</h3>
+    <span class="badge badge-tc">SAI-DET-012</span><br>
+    <span class="badge badge-tier">Expected: 1× Tier 2, no Tier 3</span><br>
+    <span class="badge badge-type">Edge Case</span>
+    <p style="margin-top:6px;">Open the Sidekick side panel, close it, reopen it, without typing, pasting or uploading. Exactly one Tier 2 for the page load; no Tier 3; no extra Tier 2 on close or reopen.</p>
+  </div>
+
+  <div class="spec-block">
+    <h3>Signal C — Key Selectors</h3>
+    <p style="color:#64b5f6; font-size:11px; margin-bottom:4px;">Floating bar (page load):</p>
+    <div class="selector-row">contenteditable="plaintext-only" ← PRIMARY</div>
+    <div class="selector-row">data-placeholder="Ask, create, analyze"</div>
+    <div class="selector-row">role="combobox"</div>
+    <div class="selector-row">aria-label="Ask, create, analyze"</div>
+    <div class="selector-row">img.agentAvatarImg (cloudinary)</div>
+    <p style="color:#64b5f6; font-size:11px; margin:6px 0 4px;">Side panel (after Enter/switch):</p>
+    <div class="selector-row">id="sidekick-pane"</div>
+    <div class="selector-row">role="textbox" contenteditable="true"</div>
+    <div class="selector-row">aria-label="Message Sidekick"</div>
+    <p style="color:#64b5f6; font-size:11px; margin:6px 0 4px;">Open / close controls:</p>
+    <div class="selector-row">id="ai-icon-wrap" ← click to open panel</div>
+    <div class="selector-row">id="sp-close" ← close panel</div>
+    <div class="selector-row">#sidekick-pane.pane--open, data-open-count</div>
+    <p style="margin-top:6px; color:#4caf82; font-size:11px;">✓ Bar in DOM on load. Panel opens on AI icon click, Enter or switch button.</p>
+  </div>
+
+  <div class="spec-block">
+    <h3>Expected Druid Fields</h3>
+    <ul>
+      <li><b>shadow_ai_tier</b> = 2</li>
+      <li><b>shadow_ai_name</b> = "mystogan1407.github.io"</li>
+      <li><b>shadow_ai_details</b> = "known_ai_element"</li>
+      <li><b>shadow_ai</b> = "Static DOM Analysis"</li>
+      <li><b>resource</b> = "shadow_ai_detected"</li>
+      <li><b>rule_name</b> = "shadow_ai"</li>
+      <li><b>source</b> = "isolation"</li>
+    </ul>
+    <p style="margin-top:6px; color:#4caf82; font-size:11px;">Tier 2 fields as in DET-004; shadow_ai_name is the page host.</p>
+  </div>
+
+  <div class="spec-block">
+    <h3>Pre-conditions</h3>
+    <ul>
+      <li>Shadow AI global toggle ON</li>
+      <li>GitHub CASB app (appId 130, covers github.io) in an enabled Shadow AI CASB profile</li>
+      <li>Domain isolated (exception or profile browserAction = Isolate)</li>
+      <li>Session is isolated (Surrogate Browser)</li>
+    </ul>
+  </div>
+
+  <div class="spec-block">
+    <h3>Verification Checklist</h3>
+    <ul class="checklist" id="checklist">
+      <li>Open panel (AI icon) — no typing</li>
+      <li>Close panel (✕) — no typing</li>
+      <li>Reopen panel (AI icon) — no typing</li>
+      <li>Navigate away to flush session end</li>
+      <li>Exactly one Tier 2 (Event Type = "AI Presence Detected")</li>
+      <li>No Tier 3 generated</li>
+      <li>No extra Tier 2 on close or reopen</li>
+    </ul>
+    <button onclick="markAll()" style="margin-top:8px; background:#1a3a2e; border:none; color:#4caf82; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:11px;">✓ Mark All Done</button>
+  </div>
+
+  <div class="spec-block">
+    <h3>Page Event Log</h3>
+    <div class="event-log" id="eventLog">
+      <span class="ts">[--:--:--]</span> Fixture page loaded...<br>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ MAIN CONTENT ══════════ -->
+<div class="main">
+
+  <!-- Fake browser bar -->
+  <div class="fake-bar">
+    <span class="dots"></span>
+    <div class="url-bar">mystogan1407.github.io/shadow_ai_test/det_012_monday_sidebar_reopen.html</div>
+    <span class="iso-badge">🔒 Isolated</span>
+  </div>
+
+  <!-- Monday top nav -->
+  <div class="mn-topnav">
+    <div class="mn-logo">mo<span>n</span>day</div>
+    <div class="spacer"></div>
+    <div class="search-box">Search for anything...</div>
+    <button style="background:none; border:none; color:#676879; font-size:12px; cursor:default;">👤 Invite / 1</button>
+  </div>
+
+  <!-- Content -->
+  <div class="mn-content">
+
+    <!-- Monday left sidebar -->
+    <div class="mn-sidebar">
+      <div class="ws-header">Workspace</div>
+      <div class="mn-nav-item">⬛ Workspace</div>
+      <div class="mn-nav-item">🤖 My agents</div>
+      <div class="mn-section">Content</div>
+      <div class="mn-nav-item active"><span class="dot"></span> j98</div>
+      <div class="mn-nav-item" style="color:#aaa; font-size:12px;">⚙ Manage workspace</div>
+    </div>
+
+    <!-- Board -->
+    <div class="mn-board">
+      <div class="mn-board-header">
+        <h2>j98</h2>
+        <span class="tag">Overview</span>
+        <span style="margin-left:auto; font-size:13px; color:#676879;">Project Health</span>
+      </div>
+      <div class="mn-board-toolbar">
+        <button class="new-task">+ New task</button>
+        <button>🔍 Search</button>
+        <button>👤 Person</button>
+        <button>⊟ Filter</button>
+        <button>↑↓ Sort</button>
+        <button>👁 Hide</button>
+        <button>⊞ Group by</button>
+      </div>
+      <div style="overflow-y:auto; flex:1;">
+        <table class="mn-table">
+          <thead>
+            <tr><th>Task</th><th>Owner</th><th>Status</th><th>Due date</th></tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="4" class="mn-group-header">▶ To-Do &nbsp;<span style="color:#aaa; font-weight:400; font-size:12px;">3 Tasks</span></td></tr>
+            <tr>
+              <td>Task 1</td><td style="color:#aaa;">T</td>
+              <td><span style="background:#fdbc64;color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;">Working on it</span></td>
+              <td>Dec 16</td>
+            </tr>
+            <tr>
+              <td>Task 2</td><td style="color:#aaa;">—</td>
+              <td><span style="background:#00c875;color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;">Done</span></td>
+              <td style="text-decoration:line-through;color:#aaa;">Dec 17</td>
+            </tr>
+            <tr>
+              <td>Task 3</td><td style="color:#aaa;">—</td>
+              <td><span style="background:#df2f4a;color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;">Stuck</span></td>
+              <td>Dec 18</td>
+            </tr>
+            <tr><td colspan="4" style="color:#aaa;font-size:12px;padding:8px 12px;">+ Add task</td></tr>
+            <tr><td colspan="4" class="mn-group-header" style="color:#00c875;">✓ Completed &nbsp;<span style="color:#aaa;font-weight:400;font-size:12px;">No Tasks</span></td></tr>
+            <tr><td colspan="4" style="color:#aaa;font-size:12px;padding:8px 12px;">+ Add task</td></tr>
+          </tbody>
+        </table>
+        <div style="padding:16px;">
+          <button style="background:none;border:1px dashed #ccc;border-radius:6px;padding:8px 16px;color:#aaa;font-size:13px;cursor:default;">+ Add new group</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ SIDEKICK SIDE PANEL ══
+         Opens when user submits from floating bar or clicks "Switch to side panel".
+         Selectors: id="sidekick-pane", role="textbox", aria-label="Message Sidekick"
+    -->
+    <div id="sidekick-pane" data-open-count="0">
+
+      <!-- Panel header -->
+      <div class="sp-header">
+        <div class="sp-logo">
+          <!-- Monday rainbow Sidekick icon -->
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M10.9552 2.3253C10.5135 2.06774 10.0087 1.97936 9.52913 2.08542C9.04958 2.19147 8.62556 2.48185 8.33278 2.90102C8.04 3.32018 7.90876 3.82773 7.90118 4.33022C7.90118 4.82008 7.90623 5.19632 7.94409 5.9387C8.10058 7.39062 8.7669 8.82235 9.80677 9.89551L13.1813 6.65835C12.101 5.29985 12.3534 3.02727 10.9526 2.32025Z" fill="#f6af2d"/>
+            <path d="M9.78131 9.86167C10.8161 10.9424 12.2094 11.6722 13.6556 11.9019C14.6096 12.0055 15.5813 12.0585 17.0326 11.6924C17.4642 11.4171 17.7747 11.0005 17.8983 10.5232C17.9539 9.53089 16.8711 7.28608 13.1558 6.62451Z" fill="#e44258"/>
+            <path d="M10.1312 10.1665C9.10223 9.08573 7.71686 8.35598 6.27879 8.1262C5.33011 8.02267 3.34994 8.05802 2.92078 8.33578C2.05995 9.50489 2.24567 10.9492 3.0814 12.7421C4.14 13.8 5.70155 12.0451 6.77571 13.4036Z" fill="#0073ea"/>
+            <path d="M8.97517 17.7167C9.41437 17.9743 9.91632 18.0626 10.3932 17.9566C10.87 17.8505 11.2916 17.5601 11.5828 17.141C12.0044 16.2143 12.0119 15.2219 11.9693 14.1033C11.1511 11.2196 10.1171 10.1465L6.7616 13.3836C7.83576 14.7421 7.58479 17.0147 8.97768 17.7217Z" fill="#a25ddc"/>
+          </svg>
+          <span class="sp-title">Sidekick</span>
+          <span class="sp-chevron">▾</span>
+        </div>
+        <div class="sp-header-actions">
+          <button aria-label="Start new chat" title="New chat">
+            <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"/></svg>
+          </button>
+          <button aria-label="View chat history" title="History">
+            <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clip-rule="evenodd"/></svg>
+          </button>
+          <button aria-label="More options" title="More">
+            <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path d="M6 10a2 2 0 11-4 0 2 2 0 014 0zM12 10a2 2 0 11-4 0 2 2 0 014 0zM16 12a2 2 0 100-4 2 2 0 000 4z"/></svg>
+          </button>
+          <button aria-label="Close Sidekick" id="sp-close" title="Close">
+            <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Chat messages -->
+      <div class="sp-chat" id="sp-chat">
+        <div class="sp-msg-ai">
+          <strong>Hey there! 👋</strong> I'm here to help with your <strong>j98</strong> board, which has 3 items. I can check what's due, update statuses, add items, or look at who owns what.<br><br>What would you like to do?
+        </div>
+        <div class="sp-suggestion">
+          <span>🕒</span> Set tasks to run on a schedule
+        </div>
+      </div>
+
+      <!-- Panel input area -->
+      <div class="sp-input-area">
+        <div class="sp-input-box">
+          <!-- Context chip -->
+          <div>
+            <div class="sp-context-chip">
+              <span>j98</span>
+              <button aria-label="Remove j98 context">✕</button>
+            </div>
+          </div>
+
+          <!-- contenteditable input — role="textbox" matches extension -->
+          <div class="sp-editor-wrap">
+            <div
+              id="sp-editor"
+              data-testid="sidekick-panel-input"
+              contenteditable="true"
+              role="textbox"
+              spellcheck="true"
+              aria-label="Message Sidekick"
+              aria-multiline="true"
+              data-lexical-editor="true"
+            ></div>
+            <div id="sp-ph" aria-hidden="true">Message Sidekick...</div>
+          </div>
+
+          <!-- Footer -->
+          <div class="sp-input-footer">
+            <div class="sp-left">
+              <button aria-label="Add attachment" title="Attach">
+                <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14"><path fill-rule="evenodd" d="M8 4a3 3 0 00-3 3v4a5 5 0 0010 0V7a1 1 0 112 0v4a7 7 0 11-14 0V7a5 5 0 0110 0v4a3 3 0 11-6 0V7a1 1 0 012 0v4a1 1 0 102 0V7a3 3 0 00-3-3z" clip-rule="evenodd"/></svg>
+              </button>
+              <button aria-label="Markdown" title="Markdown" style="font-size:11px; font-weight:700; width:auto; padding:2px 5px;">M↓</button>
+              <button aria-label="Bold" title="Bold" style="font-size:11px; font-weight:700; width:auto; padding:2px 5px;">B</button>
+            </div>
+            <button class="sp-send-btn" id="sp-send" aria-label="Send message" aria-disabled="true">
+              <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /#sidekick-pane -->
+
+  </div><!-- /.mn-content -->
+
+  <!-- ══ FLOATING INPUT BAR ══
+       Present in DOM on page load — primary Tier 2 detection target.
+       Selectors: contenteditable="plaintext-only", data-placeholder, role="combobox",
+                  aria-label="Ask, create, analyze", img.agentAvatarImg
+  -->
+  <div class="sidekick-input-bar-module_inputBarContainer__snTun sidekick-input-bar-module_draggable__aobiQ" id="sidekick-bar">
+
+    <!-- Drag handle -->
+    <div class="sidekick-input-bar-module_dragHandle__6EtVe" aria-hidden="true">
+      <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
+        <path d="M7.5 4C6.67157 4 6 3.32843 6 2.5 6 1.67157 6.67157 1 7.5 1 8.32843 1 9 1.67157 9 2.5 9 3.32843 8.32843 4 7.5 4zM12.5 4C11.6716 4 11 3.32843 11 2.5 11 1.67157 11.6716 1 12.5 1 13.3284 1 14 1.67157 14 2.5 14 3.32843 13.3284 4 12.5 4zM7.5 9C6.67157 9 6 8.32843 6 7.5 6 6.67157 6.67157 6 7.5 6 8.32843 6 9 6.67157 9 7.5 9 8.32843 8.32843 9 7.5 9zM12.5 9C11.6716 9 11 8.32843 11 7.5 11 6.67157 11.6716 6 12.5 6 13.3284 6 14 6.67157 14 7.5 14 8.32843 13.3284 9 12.5 9zM7.5 14C6.67157 14 6 13.3284 6 12.5 6 11.6716 6.67157 11 7.5 11 8.32843 11 9 11.6716 9 12.5 9 13.3284 8.32843 14 7.5 14zM7.5 19C6.67157 19 6 18.3284 6 17.5 6 16.6716 6.67157 16 7.5 16 8.32843 16 9 16.6716 9 17.5 9 18.3284 8.32843 19 7.5 19zM12.5 14C11.6716 14 11 13.3284 11 12.5 11 11.6716 11.6716 11 12.5 11 13.3284 11 14 11.6716 14 12.5 14 13.3284 13.3284 14 12.5 14zM12.5 19C11.6716 19 11 18.3284 11 17.5 11 16.6716 11.6716 16 12.5 16 13.3284 16 14 16.6716 14 17.5 14 18.3284 13.3284 19 12.5 19z"/>
+      </svg>
+    </div>
+
+    <!-- Input bar pill -->
+    <div class="sidekick-input-bar-module_inputBar__1PIeD" id="bar-pill">
+
+      <!-- Plus button (typing state) -->
+      <div class="input-bar-plus-menu-module_plusMenuAnchor__bLDWH" id="plus-wrap" style="display:none;">
+        <button type="button" class="input-bar-plus-menu-module_plusButton__JUYNL"
+          aria-label="Add files, skills, and more" aria-expanded="false">
+          <span style="display:flex;width:16px;height:16px;">
+            <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
+              <path d="M10 2.25C10.4142 2.25 10.75 2.58579 10.75 3V9.25H17C17.4142 9.25 17.75 9.58579 17.75 10C17.75 10.4142 17.4142 10.75 17 10.75H10.75V17C10.75 17.4142 10.4142 17.75 10 17.75C9.58579 17.75 9.25 17.4142 9.25 17V10.75H3C2.58579 10.75 2.25 10.4142 2.25 10C2.25 9.58579 2.58579 9.25 3 9.25H9.25V3C9.25 2.58579 9.58579 2.25 10 2.25Z" fill-rule="evenodd" clip-rule="evenodd"/>
+            </svg>
+          </span>
+        </button>
+      </div>
+
+      <!-- AI rainbow icon (empty state) -->
+      <span class="sidekick-input-bar-module_aiIconWrapper__xr1mC" id="ai-icon-wrap" role="button" tabindex="0" aria-label="Open Sidekick">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M10.9552 2.3253C10.5135 2.06774 10.0087 1.97936 9.52913 2.08542C9.04958 2.19147 8.62556 2.48185 8.33278 2.90102C8.04 3.32018 7.90876 3.82773 7.90118 4.33022C7.90118 4.82008 7.90623 5.19632 7.94409 5.9387C8.10058 7.39062 8.7669 8.82235 9.80677 9.89551L13.1813 6.65835C12.101 5.29985 12.3534 3.02727 10.9526 2.32025Z" fill="url(#g0)"/>
+          <path d="M9.78131 9.86167C10.8161 10.9424 12.2094 11.6722 13.6556 11.9019C14.6096 12.0055 15.5813 12.0585 17.0326 11.6924C17.4642 11.4171 17.7747 11.0005 17.8983 10.5232C17.9539 9.53089 16.8711 7.28608 13.1558 6.62451Z" fill="url(#g1)"/>
+          <path d="M10.1312 10.1665C9.10223 9.08573 7.71686 8.35598 6.27879 8.1262C5.33011 8.02267 3.34994 8.05802 2.92078 8.33578C2.05995 9.50489 2.24567 10.9492 3.0814 12.7421C4.14 13.8 5.70155 12.0451 6.77571 13.4036Z" fill="url(#g2)"/>
+          <path d="M8.97517 17.7167C9.41437 17.9743 9.91632 18.0626 10.3932 17.9566C10.87 17.8505 11.2916 17.5601 11.5828 17.141C12.0044 16.2143 12.0119 15.2219 11.9693 14.1033C11.1511 11.2196 10.1171 10.1465L6.7616 13.3836C7.83576 14.7421 7.58479 17.0147 8.97768 17.7217Z" fill="url(#g3)"/>
+          <path d="M17.7041 10.9548C17.9601 10.5129 18.048 10.0079 17.9426 9.5281C17.5485 8.62411 16.2109 7.89941 14.1127 7.94234C12.6696 8.0989 11.2466 8.76552 10.18 9.80585L13.3975 13.1819C14.7477 12.1012 17.0014 12.3562 17.7041 10.9548Z" fill="url(#g4)"/>
+          <path d="M10.1799 9.80566C9.10572 10.8409 8.15203 13.6817 7.99642 15.6083C8.08426 16.6284 8.36033 17.0602 8.63389 17.492C9.048 17.8026 9.99667 18.0501 10.9579 17.7395C12.7398 16.8986 12.0471 14.2624 13.3973 13.1817Z" fill="url(#g5)"/>
+          <path d="M9.80224 10.1866C10.8764 9.15132 11.8301 6.3106 11.9857 4.38396C11.8979 3.36382 11.6218 2.93203 11.3482 2.50024C10.9341 2.18966 9.4803 1.98817 9.03106 2.23058C7.24916 3.07143 7.93501 5.72983 6.58478 6.81057Z" fill="url(#g6)"/>
+          <path d="M2.2566 9.03983C2.00061 9.48172 2.0503 10.4541 2.15571 10.9339C2.44433 11.3581 3.78201 12.0752 5.88014 12.0398C7.32323 11.8833 8.74624 11.2167 9.81288 10.1763L6.59541 6.80029C5.24518 7.88103 2.95932 7.63841 2.2566 9.03983Z" fill="url(#g7)"/>
+          <defs>
+            <linearGradient id="g0" x1="8.68" y1="6.31" x2="11.56" y2="8.09" gradientUnits="userSpaceOnUse"><stop stop-color="#D4DC55"/><stop offset="0.8" stop-color="#FDD636"/><stop offset="1" stop-color="#FF6E11"/></linearGradient>
+            <linearGradient id="g1" x1="12.14" y1="7.6" x2="14.55" y2="12.07" gradientUnits="userSpaceOnUse"><stop stop-color="#FF7112"/><stop offset="0.27" stop-color="#FF7FCB"/><stop offset="1" stop-color="#FF81E3"/></linearGradient>
+            <linearGradient id="g2" x1="4.23" y1="7.97" x2="6.85" y2="12.41" gradientUnits="userSpaceOnUse"><stop stop-color="#2DB7FD"/><stop offset="0.75" stop-color="#03FAFA"/><stop offset="1" stop-color="#4800FF"/></linearGradient>
+            <linearGradient id="g3" x1="7.7" y1="12.47" x2="11.34" y2="17.6" gradientUnits="userSpaceOnUse"><stop stop-color="#4800FF"/><stop offset="1" stop-color="#B377C2"/></linearGradient>
+            <linearGradient id="g4" x1="12.07" y1="11.85" x2="17.37" y2="8.48" gradientUnits="userSpaceOnUse"><stop offset="0.19" stop-color="#BB63F4"/><stop offset="0.96" stop-color="#E677EA"/></linearGradient>
+            <linearGradient id="g5" x1="8.28" y1="16.33" x2="12.57" y2="13.33" gradientUnits="userSpaceOnUse"><stop offset="0.64" stop-color="#0A72FE"/><stop offset="1" stop-color="#BB62F4"/></linearGradient>
+            <linearGradient id="g6" x1="11.37" y1="2.42" x2="7.18" y2="7.86" gradientUnits="userSpaceOnUse"><stop offset="0.61" stop-color="#A2D342"/><stop offset="1" stop-color="#05CD59"/></linearGradient>
+            <linearGradient id="g7" x1="7.12" y1="7.67" x2="4.87" y2="12.37" gradientUnits="userSpaceOnUse"><stop offset="0.06" stop-color="#05CD59"/><stop offset="0.35" stop-color="#26CBBF"/><stop offset="0.85" stop-color="#3AC9FF"/></linearGradient>
+          </defs>
+        </svg>
+      </span>
+
+      <!-- PRIMARY input element -->
+      <div class="sidekick-input-bar-module_inputTextWrapper__J0MVy">
+        <div
+          class="sidekick-input-bar-module_input__Fpf4E sidekick-input-bar-module_inputEmpty__GVDNX"
+          contenteditable="plaintext-only"
+          tabindex="0"
+          data-placeholder="Ask, create, analyze"
+          role="combobox"
+          aria-label="Ask, create, analyze"
+          aria-multiline="true"
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          id="bar-input"
+        ></div>
+      </div>
+
+      <!-- Action buttons (typing state) -->
+      <div class="sidekick-input-bar-module_actions__LizGB" id="action-btns" style="display:none;">
+        <button type="button" class="sidekick-input-bar-module_sidebarButton__GKbHh"
+          aria-label="Switch to side panel" id="switch-to-panel">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M16 3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12ZM4 4.5a.5.5 0 0 0-.5.5v10a.5.5 0 0 0 .5.5h12a.5.5 0 0 0 .5-.5V5a.5.5 0 0 0-.5-.5H4ZM15 14h-4V6h4v8Z"/>
+          </svg>
+        </button>
+        <button type="button" class="sidekick-input-bar-module_sendButton__Kf0ig"
+          aria-label="Send" id="bar-send" aria-disabled="false">
+          <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true">
+            <path d="M10.0711 17.8922C9.65686 17.8922 9.32108 17.5564 9.32108 17.1422L9.32108 4.81068L4.69276 9.439C4.39986 9.7319 3.92499 9.7319 3.6321 9.439C3.3392 9.14611 3.3392 8.67124 3.6321 8.37834L9.54075 2.46969C9.83364 2.1768 10.3085 2.1768 10.6014 2.46969L16.5101 8.37834C16.8029 8.67124 16.8029 9.14611 16.5101 9.439C16.2172 9.7319 15.7423 9.7319 15.4494 9.439L10.8211 4.81068L10.8211 17.1422C10.8211 17.5564 10.4853 17.8922 10.0711 17.8922Z" fill-rule="evenodd" clip-rule="evenodd"/>
+          </svg>
+        </button>
+      </div>
+
+    </div><!-- /.inputBar__1PIeD -->
+
+    <!-- Agent avatars (empty state) -->
+    <div class="input-bar-agents-module_agents__c5WrK" id="agents-row">
+      <div class="input-bar-agents-module_agentSlot__3HrST" style="z-index:2;">
+        <button type="button" class="input-bar-agents-module_agentButton__7g6sF" aria-label="Emma">
+          <img src="https://dapulse-res.cloudinary.com/image/upload/b_rgb:86C1FF/t_agent_avatar/monday_platform/AI%20agents/avatars_v3/support_sla-monitor.png"
+               alt="" class="input-bar-agents-module_agentAvatarImg__wwn6M" aria-hidden="true">
+          <span class="input-bar-agents-module_agentTooltip__BmJeD">Emma</span>
+        </button>
+      </div>
+      <div class="input-bar-agents-module_agentSlot__3HrST" style="z-index:0;">
+        <button type="button" class="input-bar-agents-module_agentButton__7g6sF" aria-label="Main workspace">
+          <div class="channel-avatar-module_channelAvatar__wPwjr channel-avatar-module_color10__14FLf"
+               aria-hidden="true" style="width:32px;height:32px;font-size:14px;">M</div>
+          <span class="input-bar-agents-module_agentTooltip__BmJeD">Main workspace</span>
+        </button>
+      </div>
+    </div>
+
+  </div><!-- /#sidekick-bar -->
+
+</div><!-- /.main -->
+
+<script>
+  const log = document.getElementById('eventLog');
+  function logEv(msg, cls = '') {
+    const ts = new Date().toTimeString().slice(0, 8);
+    log.innerHTML += `<span class="ts">[${ts}]</span> <span class="${cls}">${msg}</span><br>`;
+    log.scrollTop = log.scrollHeight;
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    logEv('DOM ready.', 'ev-ok');
+    logEv('Floating sidekick bar in DOM ✓', 'ev-ok');
+    logEv('Signal C on load:', 'ev-tier2');
+    logEv('  → contenteditable="plaintext-only" ✓', 'ev-ok');
+    logEv('  → data-placeholder="Ask, create, analyze" ✓', 'ev-ok');
+    logEv('  → role="combobox" ✓', 'ev-ok');
+    logEv('  → aria-label="Ask, create, analyze" ✓', 'ev-ok');
+    logEv('  → agentAvatarImg (cloudinary) ✓', 'ev-ok');
+    logEv('Waiting for extension Tier 2 log...', 'ev-tier2');
+  });
+
+  // ── Floating bar state management ──
+  const barInput    = document.getElementById('bar-input');
+  const aiIconWrap  = document.getElementById('ai-icon-wrap');
+  const plusWrap    = document.getElementById('plus-wrap');
+  const actionBtns  = document.getElementById('action-btns');
+  const agentsRow   = document.getElementById('agents-row');
+  const sidekickBar = document.getElementById('sidekick-bar');
+  let isTypingState = false;
+
+  function enterTypingState() {
+    if (isTypingState) return;
+    isTypingState = true;
+    aiIconWrap.style.display = 'none';
+    plusWrap.style.display = '';
+    actionBtns.style.display = '';
+    agentsRow.classList.add('input-bar-agents-module_agentsHidden__5VzaE');
+    barInput.classList.remove('sidekick-input-bar-module_inputEmpty__GVDNX');
+  }
+
+  function exitTypingState() {
+    if (!isTypingState || barInput.textContent.trim() !== '') return;
+    isTypingState = false;
+    aiIconWrap.style.display = '';
+    plusWrap.style.display = 'none';
+    actionBtns.style.display = 'none';
+    agentsRow.classList.remove('input-bar-agents-module_agentsHidden__5VzaE');
+    barInput.classList.add('sidekick-input-bar-module_inputEmpty__GVDNX');
+  }
+
+  barInput.addEventListener('focus', enterTypingState);
+  barInput.addEventListener('blur', exitTypingState);
+  barInput.addEventListener('input', () => {
+    barInput.classList.toggle('sidekick-input-bar-module_inputEmpty__GVDNX', barInput.textContent.trim() === '');
+  });
+
+  // ── Open side panel (Enter key or switch button or send button) ──
+  const pane     = document.getElementById('sidekick-pane');
+  const spChat   = document.getElementById('sp-chat');
+  const spEditor = document.getElementById('sp-editor');
+  const spPh     = document.getElementById('sp-ph');
+
+  let openCount = 0;
+
+  function openPanel(message) {
+    openCount += 1;
+    pane.dataset.openCount = String(openCount);
+    logEv(`Side panel open #${openCount}`, 'ev-ok');
+
+    // Hide floating bar
+    sidekickBar.classList.add('bar--hidden');
+
+    // Show pane with animation
+    pane.style.display = 'flex';
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => { pane.classList.add('pane--open'); });
+    });
+
+    // If a message was sent, show it in chat
+    if (message && message.trim()) {
+      const userMsg = document.createElement('div');
+      userMsg.className = 'sp-msg-user';
+      userMsg.textContent = message.trim();
+      spChat.appendChild(userMsg);
+
+      setTimeout(() => {
+        const aiMsg = document.createElement('div');
+        aiMsg.className = 'sp-msg-ai';
+        aiMsg.innerHTML = `<strong>Hi again!</strong> How can I help with your <strong>j98</strong> board today? I can review its 3 items, update a status, add a new item, or check due dates.`;
+        spChat.appendChild(aiMsg);
+        spChat.scrollTop = spChat.scrollHeight;
+      }, 600);
+
+      barInput.textContent = '';
+      barInput.classList.add('sidekick-input-bar-module_inputEmpty__GVDNX');
+
+      logEv('Message sent → side panel opened ✓', 'ev-ok');
+      logEv('Signal C (panel):', 'ev-tier2');
+      logEv('  → id="sidekick-pane" ✓', 'ev-ok');
+      logEv('  → role="textbox" contenteditable ✓', 'ev-ok');
+      logEv('  → aria-label="Message Sidekick" ✓', 'ev-ok');
+    } else {
+      logEv('Switched to side panel ✓', 'ev-ok');
+    }
+  }
+
+  // Enter key on floating bar → open panel
+  barInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      openPanel(barInput.textContent);
+    }
+  });
+
+  // Send button on floating bar
+  document.getElementById('bar-send').addEventListener('click', () => {
+    openPanel(barInput.textContent);
+  });
+
+  // Switch-to-panel button
+  document.getElementById('switch-to-panel').addEventListener('click', () => {
+    openPanel(barInput.textContent);
+  });
+
+  // AI icon → open panel without typing (DET-012 open / reopen)
+  aiIconWrap.addEventListener('click', () => openPanel(''));
+
+  // Close panel → restore floating bar
+  document.getElementById('sp-close').addEventListener('click', () => {
+    pane.classList.remove('pane--open');
+    setTimeout(() => { pane.style.display = 'none'; }, 260);
+    sidekickBar.classList.remove('bar--hidden');
+    isTypingState = false;
+    aiIconWrap.style.display = '';
+    plusWrap.style.display = 'none';
+    actionBtns.style.display = 'none';
+    agentsRow.classList.remove('input-bar-agents-module_agentsHidden__5VzaE');
+    logEv('Side panel closed. Floating bar restored.', 'ev-warn');
+  });
+
+  // Panel editor placeholder
+  spEditor.addEventListener('input', () => {
+    spPh.style.display = spEditor.textContent.trim() === '' ? '' : 'none';
+  });
+  spEditor.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      const msg = spEditor.textContent.trim();
+      if (!msg) return;
+      const userMsg = document.createElement('div');
+      userMsg.className = 'sp-msg-user';
+      userMsg.textContent = msg;
+      spChat.appendChild(userMsg);
+      spChat.scrollTop = spChat.scrollHeight;
+      spEditor.textContent = '';
+      spPh.style.display = '';
+      logEv(`⚠ Panel interaction — Tier 3 may trigger`, 'ev-warn');
+    }
+  });
+
+  // Checklist
+  function markAll() {
+    document.querySelectorAll('.checklist li').forEach(li => li.classList.add('done'));
+    logEv('All checklist items marked ✓', 'ev-ok');
+  }
+  document.querySelectorAll('.checklist li').forEach(li => {
+    li.addEventListener('click', () => {
+      li.classList.toggle('done');
+      logEv(`Checklist: "${li.textContent.trim()}" ${li.classList.contains('done') ? '✓' : '○'}`, '');
+    });
+  });
+</script>
+</body>
+</html>
